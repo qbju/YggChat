@@ -292,6 +292,19 @@ const postSig = (kp, gid, pid, ts, text) => Buffer.from(Y.signHex(kp, 'ygg-gpost
     const s2 = n.kv.get('state');
     ok(s2 && s2.enc && s2.enc.ct && !s2.contacts, 'pwa: failed passcode removal keeps the store encrypted');
   }
+  { // minor 12-06: between a reset/move and the reload (0.3-0.7 s) an old contact's message was stored (and acked) in the new history
+    const n = await node();
+    const r = await n.api('identity/reset', { Confirm: true }); await n.settle(10);
+    ok(r.status === 200, 'pwa: reset ok (' + r.status + ')');
+    const sent0 = n.sent.length;
+    n.pkt(A, { t: 'msg', id: 'late1', text: 'to the old ID', ts: now() }); await wait(20); await n.settle(10);
+    ok(!n.st.messages.some(m => m.id === 'late1'), 'pwa: message after reset not kept in memory');
+    const s1 = n.kv.get('state');
+    ok(s1 && !(s1.messages || []).some(m => m.id === 'late1') && !(s1.contacts || {})[A], 'pwa: message after reset not written to the new history');
+    ok(!n.sent.slice(sent0).some(x => x.w.t === 'ack'), 'pwa: message after reset not acked (sender keeps it)');
+    const r2 = await n.api('send', { To: A, Text: 'too late' }); await n.settle(10);
+    ok(r2.status >= 400 && !n.ctx.localStorage.getItem('yggchat-outbox'), 'pwa: send after reset refused, nothing in the outbox (' + r2.status + ')');
+  }
   clearInterval(keep);
   console.log(passes + ' passed, ' + fails + ' failed');
   process.exit(fails ? 1 : 0);

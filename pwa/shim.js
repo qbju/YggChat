@@ -158,11 +158,17 @@
     return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
   let saving = Promise.resolve(), saveQueued = false;
+  // The ID is being replaced (reset, device move) and the page reloads soon:
+  // 1 = packets are dropped (unacked, the sender retries) so an old contact's
+  // message can't land in the new history; 2 = the new state is written,
+  // nothing more is saved or sent until the reload (like the native Store.retired).
+  let retired = 0;
   // One pending write at a time, which takes the state as it is when it runs:
   // a burst of changes is one write, and the newest state is never stuck behind
   // a queue of stale ones (a reload/close right after sending lost messages, v0.19.2).
   // Resolves true once the state is in IndexedDB, false if the write failed.
   function save() {
+    if (retired > 1) return Promise.resolve(false);
     if (locked) return saving;
     if (saveQueued) return saving;
     saveQueued = true;
@@ -170,7 +176,7 @@
       saveQueued = false;
       // Locked since this write was queued (lock blanks st and drops the key):
       // writing now would replace the encrypted store with an empty plain one.
-      if (locked || (outer.enc && !aesKey)) return false;
+      if (locked || retired > 1 || (outer.enc && !aesKey)) return false;
       const rec = { key: outer.key, peers: outer.peers };
       if (aesKey) {
         const key = aesKey, salt = outer.enc.salt; // the pair as it is now: a passcode change mid-write can't mix them
@@ -1403,6 +1409,7 @@
   // Called synchronously by the wasm read loop: an exception here used to panic the Go side and stop
   // the node until a reload (one {"t":...} packet or the text "null" was enough), r2.
   function onPacket(src, json) {
+    if (retired) return;
     try { onPacket_(src, json); } catch (e) { console.error('packet', e); }
   }
   function onPacket_(src, json) {
@@ -1529,15 +1536,16 @@
     const s = b.store || {};
     if (locked) throw new Error('ロックを解除してください');
     const oldSt = st, oldKey = outer.key;
+    retired = 1;
     st = Object.assign(blank(), { nick: s.nick || 'anon', bio: s.bio || '', avatar: s.avatar || '', domain: s.domain || undefined, contacts: s.contacts || {}, messages: s.messages || [], blocked: s.blocked || {}, groups: s.groups || {}, ctl: s.ctl || [], nostrOn: !!s.nostr_on, nostrLegacy: !!s.nostr_legacy, nostrRelays: s.nostr_relays || [], powStrict: !!s.pow_strict });
     migrate(); outer.key = b.key;
     // The key and the data are one record: a failed write (storage full) used
     // to be ignored, and saveOuter then wrote the moved key over our old data.
     if (!(await save())) {
-      st = oldSt; outer.key = oldKey;
+      st = oldSt; outer.key = oldKey; retired = 0;
       throw new Error('データを保存できませんでした');
     }
-    outboxClear(); saveOuter(); await saving;
+    outboxClear(); saveOuter(); await saving; retired = 2;
     setTimeout(() => location.reload(), 700);
   }
   async function onMoveIn(src, w) {
@@ -2062,6 +2070,8 @@
   const OPEN_WHEN_LOCKED = new Set(['state', 'unlock', 'peers', 'peers/public']);
   async function api(ep, body) {
     if (locked && !OPEN_WHEN_LOCKED.has(ep)) return bad('locked', 423);
+    // A send now would go out from the old ID and be put back by the outbox after the reload.
+    if (retired > 1 && ep !== 'state') return bad('IDを切り替えています。再読み込みを待ってください', 503);
     switch (ep) {
       case 'state':
         if (locked) return ok({ locked: true, addr, peers: yggPeers(), platform: 'web' });
@@ -2337,11 +2347,12 @@
         if (!body.Confirm) return bad('confirm required');
         // Everything tied to the old address goes (chats, groups, pending edits, the verified domain).
         const oldSt = Object.assign({}, st), oldKey = outer.key;
+        retired = 1;
         outer.key = ''; st.contacts = {}; st.messages = []; st.groups = {}; st.ctl = []; st.blocked = {}; st.joins = {}; st.gdel = {}; st.gone = {}; st.early = {}; st.gdelh = {}; delete st.domain;
         // A failed write (storage full) was ignored: saveOuter then put the
         // empty key over the old chats, which came back under the new ID.
-        if (!(await save()) && !locked) { st = oldSt; outer.key = oldKey; return bad('設定を保存できませんでした'); }
-        outboxClear(); saveOuter(); await saving;
+        if (!(await save()) && !locked) { st = oldSt; outer.key = oldKey; retired = 0; return bad('設定を保存できませんでした'); }
+        outboxClear(); saveOuter(); await saving; retired = 2;
         setTimeout(() => location.reload(), 300);
         return ok({});
       }
