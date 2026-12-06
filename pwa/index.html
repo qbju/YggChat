@@ -1653,7 +1653,7 @@ function tsOf(m){ const t = +(m && m.ts); return isFinite(t) && t > 0 ? t : 0; }
 function normMsg(m){ if(m && typeof m.ts !== 'number') m.ts = tsOf(m); return m; }
 const YGG_RE = /^(?:0?2|0?3)[0-9a-f]{0,2}(?::[0-9a-f]{0,4}){2,7}$/i;
 function cleanNick(n){
-  return String(n || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 32);
+  return Array.from(String(n || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim()).slice(0, 32).join(''); // by code point, like the node
 }
 
 function addrShort(addr){

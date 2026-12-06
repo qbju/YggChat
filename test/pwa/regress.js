@@ -305,6 +305,15 @@ const postSig = (kp, gid, pid, ts, text) => Buffer.from(Y.signHex(kp, 'ygg-gpost
     const r2 = await n.api('send', { To: A, Text: 'too late' }); await n.settle(10);
     ok(r2.status >= 400 && !n.ctx.localStorage.getItem('yggchat-outbox'), 'pwa: send after reset refused, nothing in the outbox (' + r2.status + ')');
   }
+  { // minor 12-06: names/bio/avatar were cut by UTF-16 unit (shorter than native, or in half), so a long emoji group name hashed differently from the host's
+    const n = await node();
+    const nick = '😀'.repeat(20), av = '🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}';
+    n.pkt(A, { t: 'prof', nick, bio: '𠮷'.repeat(150), av }); await wait(20); await n.settle(10);
+    const c = n.st.contacts[A];
+    ok(c.nick === nick, 'pwa: 20-emoji nick kept whole (' + c.nick.length + ')');
+    ok(Array.from(c.bio).length === 140 && !/[\ud800-\udbff]$/.test(c.bio), 'pwa: bio cut at 140 code points, no half character');
+    ok(c.avatar === av, 'pwa: flag avatar (7 code points) kept whole');
+  }
   clearInterval(keep);
   console.log(passes + ' passed, ' + fails + ' failed');
   process.exit(fails ? 1 : 0);

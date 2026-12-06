@@ -203,8 +203,12 @@
   const emit = (type, data) => { const s = JSON.stringify({ type, data }); subs.forEach(f => f(s)); };
   const acks = new Map(), ackFrom = new Map(); // id -> resolver, id -> the peer whose ack counts
   const waitAck = (peer, id) => new Promise(r => { acks.set(id, r); ackFrom.set(id, peer); });
-  const cleanNick = n => String(n || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 32);
-  const cleanText = (s, n) => String(s || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n);
+  // Cut by code point like the native cleanNick/cleanText (runes): by UTF-16 unit a name of
+  // emoji was cut shorter than on native nodes (or in half, showing �), so the group hash of
+  // a long emoji group name didn't match the host's and its member list was refused.
+  const cutCP = (s, n) => s.length <= n ? s : Array.from(s).slice(0, n).join('');
+  const cleanNick = n => cutCP(String(n || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim(), 32);
+  const cleanText = (s, n) => cutCP(String(s || '').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim(), n).trim();
   const send = (peer, w) => { try { yggSend(peer, JSON.stringify(w)); } catch {} };
   const myPK = () => { try { return yggPub(); } catch { return ''; } };
 
