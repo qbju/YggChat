@@ -1261,7 +1261,7 @@ func (c *cli) cmd(name, arg string) {
 			return
 		}
 		c.mu.Lock()
-		s := fmt.Sprintf("  %s  %s  ピア %d  置き配 %v", termSafeLine(c.st.Nick), c.st.Addr, c.st.Peers, c.st.Nostr.On)
+		s := fmt.Sprintf("  %s  %s  ピア %d  置き配 %s", termSafeLine(c.st.Nick), c.st.Addr, c.st.Peers, onOff(c.st.Nostr.On))
 		c.mu.Unlock()
 		c.emit(s)
 	case "/nick":
@@ -1288,7 +1288,7 @@ func (c *cli) cmd(name, arg string) {
 			c.printf("エラー: %s", friendly(err))
 			return
 		}
-		c.printf("Nostr置き配: %v", res.On)
+		c.printf("Nostr置き配: %s", onOff(res.On))
 	default:
 		c.printf("不明なコマンド: %s  （/help を見てください。「/」で始まる文は // で送れます）", termSafeLine(name))
 	}
