@@ -1691,12 +1691,13 @@ function fullTimeStr(ts){
 
 function initials(s){
   if(!s) return '?';
-  const parts = s.trim().split(/\s+/);
+  // By code point: [0]/slice cut an emoji or a rare kanji (𠮷) in half and showed �.
+  const parts = s.trim().split(/\s+/).map(x => Array.from(x));
   if(parts.length >= 2){
-    return (parts[0][0]||'') + (parts[1][0]||'').toUpperCase();
+    return ((parts[0][0]||'') + (parts[1][0]||'')).toUpperCase();
   }
-  const p = parts[0] || '';
-  return p.slice(0,2).toUpperCase();
+  const p = parts[0] || [];
+  return p.slice(0,2).join('').toUpperCase();
 }
 
 function senderName(m){
