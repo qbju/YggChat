@@ -314,6 +314,14 @@ const postSig = (kp, gid, pid, ts, text) => Buffer.from(Y.signHex(kp, 'ygg-gpost
     ok(Array.from(c.bio).length === 140 && !/[\ud800-\udbff]$/.test(c.bio), 'pwa: bio cut at 140 code points, no half character');
     ok(c.avatar === av, 'pwa: flag avatar (7 code points) kept whole');
   }
+  { // minor 12-06: the finger plan was cut one UTF-16 unit at a time (quadratic, and could end on half an emoji)
+    const n = await node();
+    const pre = 'aaa' + 'あ'.repeat(498); // 1497 bytes: + half an emoji (3 bytes as U+FFFD) fit in 1500
+    const r = await n.api('finger', { On: true, Plan: pre + '😀' + 'tail' });
+    const t0 = Date.now(); await n.api('finger', { On: true, Plan: 'b'.repeat(60000) }); const dt = Date.now() - t0;
+    ok(r.status === 200 && r.json.plan === pre, 'pwa: finger plan cut before the emoji, not in it (' + r.status + ', ' + JSON.stringify(r.json && r.json.plan.slice(-2)) + ')');
+    ok(dt < 300, 'pwa: a 60 KB plan is cut quickly (' + dt + ' ms)');
+  }
   clearInterval(keep);
   console.log(passes + ' passed, ' + fails + ' failed');
   process.exit(fails ? 1 : 0);

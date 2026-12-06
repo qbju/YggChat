@@ -1366,7 +1366,16 @@
   let finger = { on: false, plan: '' };
   idbGet('finger').then(v => { if (v) finger = { on: !!v.on, plan: String(v.plan || '') }; }).catch(() => {});
   const fingerWait = new Map();
-  const cleanPlan = (t, max) => { let x = String(t || '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ''); while (new TextEncoder().encode(x).length > max) x = x.slice(0, -1); return x; };
+  // The longest prefix of whole characters within max UTF-8 bytes (native cleanPlan). Dropping one
+  // UTF-16 unit at a time re-encoded the whole text each round (a 60 KB finger reply froze the page
+  // ~1 s) and could stop on half an emoji, shown as �.
+  const cleanPlan = (t, max) => {
+    const x = String(t || '').replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, ''), te = new TextEncoder();
+    if (te.encode(x).length <= max) return x;
+    let out = '', n = 0;
+    for (const ch of x) { const b = te.encode(ch).length; if (n + b > max) break; out += ch; n += b; }
+    return out;
+  };
   function fingerQuery(peer) {
     return new Promise((res, rej) => {
       let n = 0;
