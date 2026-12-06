@@ -95,6 +95,7 @@ func TestCLIFindContact(t *testing.T) {
 	ok := map[string]string{
 		"1": "200:aaaa::1", "3": "201:bbbb::3", "alice": "200:aaaa::1", "BOB": "201:bbbb::3",
 		"201": "201:bbbb::3", "200:aaab::2": "200:aaab::2", "テスト": "g:abc", "ob": "201:bbbb::3",
+		"200:AAAB::2": "200:aaab::2", "0200:aaab:0:0:0:0:0:2": "200:aaab::2", "201:BB": "201:bbbb::3",
 	}
 	for in, want := range ok {
 		if got, cand := findContact(list, in); got != want {

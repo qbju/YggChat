@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -760,6 +761,11 @@ func findContact(list []cliContact, arg string) (string, []cliContact) {
 	if n, err := strconv.Atoi(arg); err == nil && n >= 1 && n <= len(list) {
 		return list[n-1].Addr, nil
 	}
+	// Contacts are kept in canonical form: "200:AAAA::1" or "0200:aaaa:0:0::1"
+	// (copied from another tool) didn't match the contact it names.
+	if ip := net.ParseIP(arg); ip != nil && ip.To4() == nil {
+		arg = ip.String()
+	}
 	for _, ct := range list {
 		if ct.Addr == arg {
 			return ct.Addr, nil
@@ -780,7 +786,7 @@ func findContact(list []cliContact, arg string) (string, []cliContact) {
 	var cand []cliContact
 	la := strings.ToLower(arg)
 	for _, ct := range list {
-		if strings.HasPrefix(ct.Addr, arg) || (ct.Nick != "" && strings.Contains(strings.ToLower(ct.Nick), la)) {
+		if strings.HasPrefix(ct.Addr, la) || (ct.Nick != "" && strings.Contains(strings.ToLower(ct.Nick), la)) {
 			cand = append(cand, ct)
 		}
 	}
