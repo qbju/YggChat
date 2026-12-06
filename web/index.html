@@ -1666,14 +1666,15 @@ function timeStr(ts){
   const d = new Date(ts * 1000);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yd = new Date(today.getTime() - 86400000);
+  const yd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1); // not today-24h: a DST day is 23/25 h
   if(d >= today){
     return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
   }
   if(d >= yd){
     return '昨日';
   }
-  return (d.getMonth()+1) + '/' + d.getDate();
+  // A chat last active in an earlier year showed only "12/6", read as this year.
+  return (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '/' : '') + (d.getMonth()+1) + '/' + d.getDate();
 }
 
 function hmStr(ts){
@@ -2097,7 +2098,7 @@ function dayLabel(ts){
   const d = new Date(ts*1000);
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yd = new Date(today.getTime() - 86400000);
+  const yd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   if(d >= today) return '今日';
   if(d >= yd) return '昨日';
   return d.getFullYear() + '/' + (d.getMonth()+1) + '/' + d.getDate();
