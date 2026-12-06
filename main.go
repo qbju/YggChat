@@ -29,6 +29,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	gologme "github.com/gologme/log"
@@ -148,6 +149,12 @@ type Store struct {
 	NRecall []nostrRef `json:"nrecall,omitempty"`
 	// Generation of this file; journal lines of another one are stale (journal.go).
 	JGen string `json:"jgen,omitempty"`
+
+	// retired: the identity was reset or replaced by a device move and the
+	// process restarts in a moment. Nothing more is written or received, so
+	// a message from an old contact in that window can't land in the new
+	// history (it isn't acked either: the sender keeps it).
+	retired atomic.Bool
 }
 
 func (s *Store) save() { _ = s.saveErr() }
@@ -158,6 +165,9 @@ func (s *Store) saveErr() error {
 	s.dirty = false
 	if s.locked {
 		return nil
+	}
+	if s.retired.Load() {
+		return errRetired
 	}
 	_, err := s.writeSnapshotLocked()
 	if err != nil {
@@ -561,6 +571,9 @@ func (a *App) handlePacket(rip net.IP, pkt []byte) {
 	}
 	if len(rip) != 16 || (rip[0]&0xfe) != 0x02 {
 		return // only Yggdrasil sources (system mode listens on the OS stack)
+	}
+	if a.store.retired.Load() {
+		return // the old identity is going away (reset / device move): no ack, the sender retries later
 	}
 	var w wire
 	if json.Unmarshal(pkt, &w) != nil {

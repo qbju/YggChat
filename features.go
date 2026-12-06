@@ -134,6 +134,10 @@ func (s *Store) fix() {
 
 var errLocked = errors.New("locked")
 
+// errRetired: the store belongs to an identity that was just reset or moved
+// away; the process is restarting (Store.retired).
+var errRetired = errors.New("identity replaced; restarting")
+
 func (s *Store) unlock(pass string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -508,6 +512,7 @@ func (a *App) resetIdentity() error {
 		}
 		return fmt.Errorf("履歴を保存できませんでした: %v", err)
 	}
+	s.retired.Store(true) // until the restart: no packet or save may refill the new history
 	go func() {
 		time.Sleep(300 * time.Millisecond)
 		restartAfterReset()

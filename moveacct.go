@@ -129,10 +129,11 @@ func (a *App) importBundle(b []byte) error {
 		}
 		return errors.New("データを保存できませんでした: " + err.Error())
 	}
+	s.retired.Store(true) // until the restart: our old contacts' messages mustn't join the moved history
 	a.store.mu.Unlock()
 	go func() {
 		time.Sleep(700 * time.Millisecond)
-		restartSelf()
+		restartAfterReset()
 	}()
 	return nil
 }

@@ -116,6 +116,9 @@ func (s *Store) journalLocked(m Message, c *Contact) error {
 	if s.locked {
 		return errLocked
 	}
+	if s.retired.Load() {
+		return errRetired
+	}
 	if s.JGen == "" || s.jn >= journalMax || s.jbytes >= journalMaxBytes {
 		return s.saveErr()
 	}
